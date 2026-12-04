@@ -1,0 +1,30 @@
+{
+  "name": "magpie-agent-atlas",
+  "version": "0.1.0",
+  "description": "Atlas as a magpie agent: pick one of magpie's models for it on the Agents page",
+  "type": "module",
+  "files": ["atlas.agent.js", "README.md", "LICENSE"],
+  "keywords": ["magpie", "magpie-plugin", "magpie-agent", "atlas", "llm-gateway"],
+  "author": "liuyuxin <gvenusleo@gmail.com>",
+  "license": "MIT",
+  "homepage": "https://github.com/gvenusleo/magpie-agent-atlas#readme",
+  "bugs": {
+    "url": "https://github.com/gvenusleo/magpie-agent-atlas/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gvenusleo/magpie-agent-atlas.git"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "magpie": {
+    "agent": "./atlas.agent.js",
+    "name": "Atlas",
+    "icon": "https://raw.githubusercontent.com/gvenusleo/Atlas/main/resources/icon.png",
+    "summary": {
+      "en": "Atlas on magpie's Agents page: pick one of magpie's models, sync Library instructions and skills, and switch off to restore settings.",
+      "zh": "把 Atlas 加入 magpie 的 Agent 页：选择 magpie 模型、同步资源库指令与技能，关闭后自动恢复原配置。"
+    }
+  }
+}
