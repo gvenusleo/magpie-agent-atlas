@@ -1,14 +1,22 @@
 // Atlas (https://github.com/gvenusleo/Atlas) stores its default model and
-// provider catalog in ~/.atlas/settings.json. Providers use the OpenAI
-// Responses API ("openai-responses"), and a provider entry may carry an
-// optional inline "api_key" as a fallback when ~/.atlas/auth.json has no entry.
+// provider catalog in ~/.atlas/settings.json. Atlas manages default_thinking.
+// Providers speak OpenAI Responses ("openai-responses"), OpenAI Chat
+// Completions ("openai-completions"), or Anthropic Messages
+// ("anthropic-messages"), and a provider entry may carry an optional inline
+// "api_key" as a fallback when ~/.atlas/auth.json has no entry.
 //
 // This module runs inside Magpie's moejs sandbox: no Node/Bun APIs or external
 // imports. Magpie merges "providers.magpie" beside the user's own providers,
-// sets "model" to "magpie/<provider>/<model>", and restores everything cleanly
-// when switched off.
+// sets "default_model" to "magpie/<provider>/<model>", and restores everything
+// cleanly when switched off.
 
 const ICON = "https://raw.githubusercontent.com/gvenusleo/Atlas/main/resources/icon.png"
+
+const SUPPORTED_APIS = {
+  "openai-responses": true,
+  "openai-completions": true,
+  "anthropic-messages": true,
+}
 
 export const agent = {
   id: "atlas",
@@ -17,7 +25,7 @@ export const agent = {
   dir: "~/.atlas",
   config: "~/.atlas/settings.json",
   format: "json",
-  model: "model",
+  model: "default_model",
   // Atlas splits model references on the first "/", so "magpie/<provider>/<id>"
   // resolves to provider "magpie" and sends "<provider>/<id>" to the gateway.
   prefix: "magpie/",
@@ -28,16 +36,15 @@ export const agent = {
   merge: ["providers.magpie"],
   ua: ["atlas/"],
   notice:
-    "New or reopened Atlas sessions pick up the change without restarting. Atlas 新建或重新打开会话即可生效，无需重启。",
+    "New Atlas sessions use the new default. Reopened sessions prefer their saved model. Atlas 新会话使用新的默认模型，已有会话优先使用上次保存的模型。",
   library: {
     instructions: "~/.atlas/AGENTS.md",
     skills: "~/.atlas/skills",
   },
 }
 
-// Active reasoning levels ordered weakest to strongest, matching Atlas's UI.
-// Atlas picks values[0] as the default level for a new session, so "off"
-// (mapped from Magpie's "none") is placed last rather than first.
+// Without a compatible default_thinking, Atlas uses the first supported level.
+// Keep active levels in ascending order and put Magpie's "none" (Atlas "off") last.
 const ACTIVE_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"]
 
 const SERVICE_HOSTS = [
@@ -110,7 +117,24 @@ function directVendor(baseURL) {
   return ""
 }
 
-export function connect({ gateway, models } = {}) {
+// Pick the native Atlas wire protocol for the selected model so Magpie can
+// forward it without translation when possible; other models in the catalog
+// still work through Magpie's gateway translation.
+function pickWireAPI(model, gateway) {
+  const endpoints = Array.isArray(model?.native_endpoints) ? model.native_endpoints : []
+  if (endpoints.includes("/v1/responses")) {
+    return { api: "openai-responses", baseURL: gateway.v1 }
+  }
+  if (endpoints.includes("/v1/messages")) {
+    return { api: "anthropic-messages", baseURL: gateway.url || gateway.v1 }
+  }
+  if (endpoints.includes("/v1/chat/completions")) {
+    return { api: "openai-completions", baseURL: gateway.v1 }
+  }
+  return { api: "openai-responses", baseURL: gateway.v1 }
+}
+
+export function connect({ gateway, model, models } = {}) {
   const catalog = {}
   for (const m of models || []) {
     if (!m || typeof m.id !== "string" || !m.id || Object.prototype.hasOwnProperty.call(catalog, m.id)) {
@@ -118,9 +142,10 @@ export function connect({ gateway, models } = {}) {
     }
     catalog[m.id] = modelEntry(m)
   }
+  const wire = pickWireAPI(model, gateway)
   return {
-    "providers.magpie.api": "openai-responses",
-    "providers.magpie.base_url": gateway.v1,
+    "providers.magpie.api": wire.api,
+    "providers.magpie.base_url": wire.baseURL,
     "providers.magpie.api_key": gateway.key,
     "providers.magpie.models": catalog,
   }
@@ -134,7 +159,9 @@ export function own({ config, model } = {}) {
     if (pid === "magpie") continue
     const provider = providers[pid]
     if (!provider || typeof provider !== "object") continue
-    if (provider.api !== "openai-responses" || !String(provider.base_url || "").trim()) continue
+    if (!Object.prototype.hasOwnProperty.call(SUPPORTED_APIS, provider.api) || !String(provider.base_url || "").trim()) {
+      continue
+    }
     const direct = directVendor(provider.base_url)
     const models = provider.models && typeof provider.models === "object" ? provider.models : {}
     for (const mid of Object.keys(models).sort()) {

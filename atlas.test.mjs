@@ -7,14 +7,14 @@ const gateway = {
   key: "magpie-atlas",
 }
 
-test("declares Atlas paths, prefix, merge key, and library targets", () => {
+test("declares Atlas paths, default_model, prefix, merge key, and library targets", () => {
   expect(agent).toMatchObject({
     id: "atlas",
     name: "Atlas",
     dir: "~/.atlas",
     config: "~/.atlas/settings.json",
     format: "json",
-    model: "model",
+    model: "default_model",
     prefix: "magpie/",
     merge: ["providers.magpie"],
     ua: ["atlas/"],
@@ -23,6 +23,16 @@ test("declares Atlas paths, prefix, merge key, and library targets", () => {
       skills: "~/.atlas/skills",
     },
   })
+})
+
+test("leaves default_thinking to Atlas when selecting a model", () => {
+  const model = { id: "deepseek/deepseek-chat", efforts: ["none", "low", "high"] }
+  const out = connect({ gateway, model, models: [model] })
+  expect((agent.settings ?? []).map((setting) => setting.path)).not.toContain("default_thinking")
+  expect(out).not.toHaveProperty("default_thinking")
+  expect(out["providers.magpie.models"][model.id].reasoning_options).toEqual([
+    { type: "effort", values: ["low", "high", "off"] },
+  ])
 })
 
 test("keeps package.json magpie metadata consistent with agent export", async () => {
@@ -139,14 +149,58 @@ test("handles empty or omitted models and skips invalid or duplicate entries", (
   })
 })
 
-test("lists user's own supported non-magpie models with direct vendor detection", () => {
+test("selects native Atlas wire protocol from selected model's native_endpoints", () => {
+  const anthropic = connect({
+    gateway,
+    model: { id: "anthropic/claude-sonnet-4.6", native_endpoints: ["/v1/messages"] },
+    models: [{ id: "anthropic/claude-sonnet-4.6", native_endpoints: ["/v1/messages"] }],
+  })
+  expect(anthropic["providers.magpie.api"]).toBe("anthropic-messages")
+  expect(anthropic["providers.magpie.base_url"]).toBe("http://127.0.0.1:3425")
+
+  const chat = connect({
+    gateway,
+    model: { id: "deepseek/deepseek-chat", native_endpoints: ["/v1/chat/completions"] },
+    models: [{ id: "deepseek/deepseek-chat", native_endpoints: ["/v1/chat/completions"] }],
+  })
+  expect(chat["providers.magpie.api"]).toBe("openai-completions")
+  expect(chat["providers.magpie.base_url"]).toBe("http://127.0.0.1:3425/v1")
+
+  const both = connect({
+    gateway,
+    model: { id: "openai/gpt-5.4", native_endpoints: ["/v1/chat/completions", "/v1/responses"] },
+    models: [],
+  })
+  expect(both["providers.magpie.api"]).toBe("openai-responses")
+  expect(both["providers.magpie.base_url"]).toBe("http://127.0.0.1:3425/v1")
+
+  const geminiFallback = connect({
+    gateway,
+    model: { id: "google/gemini-2.5-pro", native_endpoints: ["/v1beta/models/{model}:generateContent"] },
+    models: [],
+  })
+  expect(geminiFallback["providers.magpie.api"]).toBe("openai-responses")
+  expect(geminiFallback["providers.magpie.base_url"]).toBe("http://127.0.0.1:3425/v1")
+})
+
+test("lists user's own supported non-magpie models across all Atlas protocols with direct vendor detection", () => {
   const items = own({
     config: {
       providers: {
         magpie: {
-          api: "openai-responses",
-          base_url: "http://127.0.0.1:3425/v1",
+          api: "anthropic-messages",
+          base_url: "http://127.0.0.1:3425",
           models: { "anthropic/claude-sonnet-4.6": {} },
+        },
+        anthropic: {
+          api: "anthropic-messages",
+          base_url: "https://api.anthropic.com",
+          models: { "claude-sonnet-4.6": {} },
+        },
+        deepseek: {
+          api: "openai-completions",
+          base_url: "https://api.deepseek.com/v1",
+          models: { "deepseek-chat": {} },
         },
         openai: {
           api: "openai-responses",
@@ -159,9 +213,14 @@ test("lists user's own supported non-magpie models with direct vendor detection"
           models: { "org/model-a": {} },
         },
         unsupported: {
-          api: "openai-completions",
-          base_url: "https://api.deepseek.com/v1",
-          models: { "deepseek-chat": {} },
+          api: "google-gemini",
+          base_url: "https://generativelanguage.googleapis.com",
+          models: { "gemini-2.5-pro": {} },
+        },
+        protoKey: {
+          api: "toString",
+          base_url: "https://example.com/v1",
+          models: { bad: {} },
         },
         incomplete: {
           api: "openai-responses",
@@ -173,7 +232,9 @@ test("lists user's own supported non-magpie models with direct vendor detection"
   })
 
   expect(items).toEqual([
+    { value: "anthropic/claude-sonnet-4.6", model: "claude-sonnet-4.6", direct: "Anthropic" },
     { value: "custom/org/model-a", model: "org/model-a" },
+    { value: "deepseek/deepseek-chat", model: "deepseek-chat", direct: "DeepSeek" },
     { value: "openai/gpt-5", model: "gpt-5", direct: "OpenAI" },
     { value: "openai/gpt-5-mini", model: "gpt-5-mini", direct: "OpenAI" },
   ])
