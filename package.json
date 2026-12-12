@@ -1,6 +1,6 @@
 {
   "name": "magpie-agent-atlas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Atlas as a magpie agent: pick one of magpie's models for it on the Agents page",
   "type": "module",
   "files": ["atlas.agent.js", "README.md", "LICENSE"],
