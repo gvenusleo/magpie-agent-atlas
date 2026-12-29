@@ -7,10 +7,11 @@ const gateway = {
   key: "magpie-atlas",
 }
 
-test("declares Atlas paths, default_model, prefix, merge key, and library targets", () => {
+test("declares Atlas paths, default_model, prefix, merge key, about metadata, and library targets", () => {
   expect(agent).toMatchObject({
     id: "atlas",
     name: "Atlas",
+    website: "https://github.com/gvenusleo/Atlas",
     dir: "~/.atlas",
     config: "~/.atlas/settings.json",
     format: "json",
@@ -23,6 +24,10 @@ test("declares Atlas paths, default_model, prefix, merge key, and library target
       skills: "~/.atlas/skills",
     },
   })
+  expect(agent.description).toMatch(/Atlas|desktop AI agent/i)
+  for (const lang of ["zh", "zh-TW", "ja", "de", "ko"]) {
+    expect(agent.descriptions[lang]?.trim().length).toBeGreaterThan(0)
+  }
 })
 
 test("leaves default_thinking to Atlas when selecting a model", () => {
@@ -35,11 +40,25 @@ test("leaves default_thinking to Atlas when selecting a model", () => {
   ])
 })
 
-test("keeps package.json magpie metadata consistent with agent export", async () => {
+test("keeps package.json magpie metadata consistent with agent export and valid inline PNG icon", async () => {
   const pkg = await Bun.file(new URL("./package.json", import.meta.url)).json()
   expect(pkg.magpie.agent).toBe("./atlas.agent.js")
   expect(pkg.magpie.icon).toBe(agent.icon)
   expect(pkg.magpie.name).toBe(agent.name)
+
+  for (const lang of ["en", "zh", "ja", "de", "ko"]) {
+    const text = pkg.magpie.summary[lang]
+    expect(typeof text).toBe("string")
+    expect(text).not.toMatch(/[\r\n\t]/)
+    expect(Buffer.byteLength(text, "utf8")).toBeGreaterThan(0)
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(300)
+  }
+
+  const prefix = "data:image/png;base64,"
+  expect(agent.icon.startsWith(prefix)).toBe(true)
+  const png = Buffer.from(agent.icon.slice(prefix.length), "base64")
+  expect(png.length).toBeLessThan(1024 * 1024)
+  expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 })
 
 test("maps gateway and models into Atlas providers.magpie format", () => {

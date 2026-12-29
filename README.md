@@ -4,7 +4,7 @@
 
 ## 快速开始
 
-先在 Magpie 中[添加供应商或登录订阅](https://usemagpie.ai/docs/zh/start)，然后在终端安装插件。
+先在 Magpie 中[添加供应商或登录订阅](https://usemagpie.ai/docs/zh/start)，然后打开[插件详情页](https://usemagpie.ai/p/github/gvenusleo/magpie-agent-atlas)在 Magpie 中安装，或在终端运行以下命令。
 
 ```sh
 magpie plugin add github:gvenusleo/magpie-agent-atlas
@@ -60,6 +60,7 @@ Magpie 自动更新 `~/.atlas/settings.json` 中的 `default_model` 和 `provide
 - **思考深度**由 Atlas 管理。插件保留 `default_thinking`，将模型支持的 `none` 映射为 `off` 并放在末尾。未设置默认档或模型不支持该档位时，Atlas 使用第一个可用档位。
 - **网关密钥**写入 `providers.magpie.api_key`。如果 `~/.atlas/auth.json` 中已有 `magpie` 条目，Atlas 会优先使用其中的密钥。
 - **全局指令和技能**可通过 Magpie 资源库同步到 `~/.atlas/AGENTS.md` 和 `~/.atlas/skills/`。
+- **子代理、旁白与外部 Agent**：Atlas 内置的子代理和旁白通道自动沿用当前会话的模型；在 Atlas 中通过 `~/.atlas/agents.json` 接入的外部 ACP Agent 由 Magpie 对应 Agent 行单独配置。
 
 <details>
 <summary>如何选择请求协议？</summary>
